@@ -336,6 +336,60 @@
     return html + `<span class="price-tax">Inclusive of all taxes</span>`;
   }
 
+  /** Bottle designs (e.g. Round / Square) a product is offered in; [] if only one. */
+  const designsOf = (p) => (Array.isArray(p.designs) ? p.designs.filter((d) => d && d.id && d.image) : []);
+
+  /** The product as sold in one design. Price always comes from the product, never the design. */
+  function withDesign(p, designId) {
+    const list = designsOf(p);
+    if (!list.length) return p;
+    const d = list.find((x) => x.id === designId) || list[0];
+    return { ...p, image: d.image, designId: d.id, name: `${p.name} (${d.label} design)`, baseName: p.name };
+  }
+
+  /** Form values look like "1l" or "1l:square". */
+  const productKey = (p) => (p.designId ? `${p.id}:${p.designId}` : p.id);
+  function productFromKey(key) {
+    const [id, designId] = String(key || "").split(":");
+    const p = PRODUCTS.find((x) => x.id === id);
+    return p ? withDesign(p, designId) : null;
+  }
+
+  function designPicker(p, group) {
+    const list = designsOf(p);
+    if (list.length < 2) return "";
+    const current = withDesign(p, p.designId).designId;
+    return `
+      <fieldset class="design-picker">
+        <legend>Bottle design</legend>
+        <div class="design-options">
+          ${list
+            .map(
+              (d) => `
+          <label class="design-option">
+            <input type="radio" name="${esc(group)}" value="${esc(d.id)}" ${d.id === current ? "checked" : ""} />
+            <span><img src="assets/img/product-${encodeURIComponent(d.image)}-thumb.webp" width="160" height="200" alt="" loading="lazy" decoding="async" />${esc(d.label)}</span>
+          </label>`
+            )
+            .join("")}
+        </div>
+      </fieldset>`;
+  }
+
+  /** Point an existing product <img> at another design without rebuilding it. */
+  function swapProductImg(wrap, p, sizes) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = productImg(p, sizes);
+    const next = tmp.firstElementChild;
+    const old = $("img", wrap);
+    wrap.classList.remove("img-missing");
+    if (old) old.replaceWith(next);
+    else wrap.prepend(next);
+  }
+
+  const CARD_SIZES = "(max-width: 600px) 45vw, (max-width: 1024px) 30vw, 260px";
+  const DIALOG_SIZES = "(max-width: 760px) 80vw, 360px";
+
   function productImg(p, sizes, extra = "") {
     const base = `assets/img/product-${encodeURIComponent(p.image || p.id)}`;
     return `<img src="${base}-400.webp" srcset="${base}-400.webp 400w, ${base}-800.webp 800w" sizes="${sizes}" width="400" height="500" alt="VR Cold Pressed Black Mustard Oil — ${esc(p.name)}" ${extra} onerror="this.onerror=null;this.closest('[data-img-wrap]').classList.add('img-missing');this.remove();" />`;
@@ -348,18 +402,19 @@
       grid.innerHTML = `<p class="empty-note">Product details are being updated. Please <a href="#contact">contact us</a> for the current range and prices.</p>`;
       return;
     }
-    grid.innerHTML = PRODUCTS.map(
+    grid.innerHTML = PRODUCTS.map((item) => withDesign(item)).map(
       (p, i) => `
-      <article class="product-card reveal" data-category="${esc(p.category)}" data-id="${esc(p.id)}">
+      <article class="product-card reveal" data-category="${esc(p.category)}" data-id="${esc(p.id)}" data-design="${esc(p.designId || "")}">
         <button class="product-media" type="button" data-action="details" aria-label="View details: ${esc(p.name)}" data-img-wrap>
-          ${productImg(p, "(max-width: 600px) 45vw, (max-width: 1024px) 30vw, 260px", i > 2 ? 'loading="lazy" decoding="async"' : 'decoding="async"')}
+          ${productImg(p, CARD_SIZES, i > 2 ? 'loading="lazy" decoding="async"' : 'decoding="async"')}
           ${p.tag ? `<span class="product-tag">${esc(p.tag)}</span>` : ""}
         </button>
         <div class="product-body">
           <p class="product-size">${esc(p.size)}</p>
-          <h3><button type="button" class="product-title-btn" data-action="details">${esc(p.name)}</button></h3>
+          <h3><button type="button" class="product-title-btn" data-action="details">${esc(p.baseName || p.name)}</button></h3>
           <p class="product-desc">${esc(p.description)}</p>
-          <div class="product-price">${priceHtml(p)}</div>
+          ${designPicker(p, `design-${p.id}`)}
+          <div class="product-price" aria-live="polite">${priceHtml(p)}</div>
           <div class="product-actions">
             <a class="btn btn-whatsapp btn-sm" href="${esc(waUrl(productWaMessage(p, 1)))}" target="_blank" rel="noopener"><i class="fa-whatsapp" aria-hidden="true"><svg class="ic"><use href="#i-whatsapp"></use></svg></i> Enquire</a>
             <button class="btn btn-outline btn-sm" type="button" data-action="wholesale">Wholesale Price</button>
@@ -372,10 +427,24 @@
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const card = btn.closest(".product-card");
-      const p = PRODUCTS.find((x) => x.id === card.dataset.id);
+      const p = productFromKey(`${card.dataset.id}:${card.dataset.design}`);
       if (!p) return;
       if (btn.dataset.action === "details") openProduct(p);
-      if (btn.dataset.action === "wholesale") prefillEnquiry(p.id, "Wholesale price");
+      if (btn.dataset.action === "wholesale") prefillEnquiry(productKey(p), "Wholesale price");
+    });
+
+    grid.addEventListener("change", (e) => {
+      const input = e.target.closest(".design-picker input");
+      if (!input) return;
+      const card = input.closest(".product-card");
+      const p = productFromKey(`${card.dataset.id}:${input.value}`);
+      if (!p) return;
+      card.dataset.design = p.designId;
+      const media = $(".product-media", card);
+      swapProductImg(media, p, CARD_SIZES);
+      media.setAttribute("aria-label", `View details: ${p.name}`);
+      $(".product-price", card).innerHTML = priceHtml(p);
+      $(".btn-whatsapp", card).href = waUrl(productWaMessage(p, 1));
     });
 
     observeReveal(grid);
@@ -416,7 +485,8 @@
     );
   }
 
-  function openProduct(p) {
+  function openProduct(product) {
+    let p = product.designId ? product : withDesign(product);
     const body = $("#productDialogBody");
     const dlg = $("#productDialog");
     if (!body || !dlg) return;
@@ -425,13 +495,16 @@
     body.innerHTML = `
       <div class="pd-grid">
         <div class="pd-media" data-img-wrap>
-          ${productImg(p, "(max-width: 760px) 80vw, 360px")}
+          ${productImg(p, DIALOG_SIZES)}
+          <button class="btn btn-outline btn-sm pd-3d" type="button" id="pd3d" aria-pressed="false">3D View</button>
+          <p class="pd-3d-msg" role="status"></p>
         </div>
         <div class="pd-info">
           <p class="eyebrow">VR Cold Pressed Black Mustard Oil</p>
-          <h2 id="pdTitle">${esc(p.name)}</h2>
+          <h2 id="pdTitle">${esc(p.baseName || p.name)}</h2>
           <p class="pd-desc">${esc(p.description)}</p>
-          <div class="pd-price">${priceHtml(p, true)}</div>
+          ${designPicker(p, "pd-design")}
+          <div class="pd-price" aria-live="polite">${priceHtml(p, true)}</div>
 
           <div class="pd-actions">
             <label class="qty" for="pdQty"><span>Qty</span>
@@ -461,13 +534,24 @@
 
     const qty = $("#pdQty", body);
     const wa = $("#pdWa", body);
-    qty.addEventListener("input", () => {
+    const updateWa = () => {
       const n = Math.max(1, Math.min(100000, parseInt(qty.value, 10) || 1));
       wa.href = waUrl(productWaMessage(p, n));
-    });
+    };
+    qty.addEventListener("input", updateWa);
+    $$(".design-picker input", body).forEach((input) =>
+      input.addEventListener("change", () => {
+        p = productFromKey(`${p.id}:${input.value}`);
+        swapProductImg($(".pd-media", body), p, DIALOG_SIZES);
+        $(".pd-price", body).innerHTML = priceHtml(p, true);
+        updateWa();
+        if (viewer.isOpen()) viewer.show();
+      })
+    );
+    const viewer = initViewer3d($(".pd-media", body), dlg, () => p);
     $("#pdWholesale", body).addEventListener("click", () => {
       closeDialog(dlg);
-      prefillEnquiry(p.id, "Wholesale price", parseInt(qty.value, 10) || 1);
+      prefillEnquiry(productKey(p), "Wholesale price", parseInt(qty.value, 10) || 1);
     });
     $$('a[href="#batch"]', body).forEach((a) =>
       a.addEventListener("click", (e) => {
@@ -477,6 +561,61 @@
       })
     );
     openDialog(dlg);
+  }
+
+  /** Photo / 3D switch in the product popup. The 3D model loads only when asked for. */
+  function initViewer3d(media, dlg, getProduct) {
+    const btn = $("#pd3d", media);
+    const msg = $(".pd-3d-msg", media);
+    let view = null;
+    let open = false;
+    let turn = 0; // ignores a model that finishes loading after the user moved on
+
+    if (!window.VR3D || !window.VR3D.supported()) {
+      btn.remove();
+      return { isOpen: () => false, show() {} };
+    }
+    media.classList.add("has-3d");
+
+    function clear() {
+      turn++;
+      if (view) view.destroy();
+      view = null;
+    }
+    function setOpen(on) {
+      open = on;
+      media.classList.toggle("is-3d", on);
+      btn.textContent = on ? "Back to photo" : "3D View";
+      btn.setAttribute("aria-pressed", String(on));
+    }
+    async function show() {
+      clear();
+      const mine = turn;
+      const p = getProduct();
+      msg.textContent = "Loading 3D view…";
+      try {
+        const next = await window.VR3D.open(media, p.image || p.id, p.name);
+        if (mine !== turn) return next.destroy();
+        view = next;
+        msg.textContent = "";
+        setOpen(true);
+      } catch (_) {
+        if (mine !== turn) return;
+        setOpen(false);
+        msg.textContent = "The 3D view could not be loaded. Please try again.";
+      }
+    }
+    function hide() {
+      clear();
+      msg.textContent = "";
+      setOpen(false);
+    }
+    btn.addEventListener("click", () => (open ? hide() : show()));
+    media.addEventListener("click", (e) => {
+      if (e.target.matches("img")) show();
+    });
+    dlg.addEventListener("close", hide, { once: true });
+    return { isOpen: () => open, show };
   }
 
   /** Inject Product structured data only for products with a real configured price. */
@@ -524,7 +663,12 @@
     if (productSelect) {
       productSelect.innerHTML =
         `<option value="">Select a size</option>` +
-        PRODUCTS.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+        PRODUCTS.flatMap((p) => {
+          const list = designsOf(p);
+          return list.length ? list.map((d) => withDesign(p, d.id)) : [p];
+        })
+          .map((p) => `<option value="${esc(productKey(p))}">${esc(p.name)}</option>`)
+          .join("");
     }
     const stateSelect = $("#dState");
     if (stateSelect) {
@@ -619,7 +763,7 @@
   }
 
   function describeForm(type, d) {
-    const p = PRODUCTS.find((x) => x.id === d.product);
+    const p = productFromKey(d.product);
     const lines = [];
     if (type === "product") {
       lines.push(

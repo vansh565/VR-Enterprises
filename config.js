@@ -100,6 +100,10 @@ window.VR_CONFIG = {
        "Price on request". Do not use the ₹ symbol here.
      • category: "household" | "family" | "bulk"  (used by the filters)
      • image: file name prefix inside assets/img/ (product-<image>-400.webp)
+     • designs (optional): bottle shapes the customer can choose between.
+       The first one is shown by default. Every design uses the product's
+       own mrp / price above, so both shapes always cost the same.
+       Each design also needs a small product-<image>-thumb.webp picture.
      ---------------------------------------------------------------- */
   products: [
     {
@@ -107,7 +111,7 @@ window.VR_CONFIG = {
       name: "200 ml Bottle",
       size: "200 ml",
       category: "household",
-      image: "200ml",
+      image: "shudh-200ml",
       tag: "Trial Size",
       mrp: null,
       price: null,
@@ -121,7 +125,11 @@ window.VR_CONFIG = {
       name: "500 ml Bottle",
       size: "500 ml",
       category: "household",
-      image: "500ml",
+      image: "shudh-500ml-round",
+      designs: [
+        { id: "round", label: "Round", image: "shudh-500ml-round" },
+        { id: "square", label: "Square", image: "shudh-500ml-square" },
+      ],
       tag: "Household Favourite",
       mrp: null,
       price: null,
@@ -135,13 +143,17 @@ window.VR_CONFIG = {
       name: "1 Litre Bottle",
       size: "1 Litre",
       category: "family",
-      image: "1l",
+      image: "shudh-1l-round",
+      designs: [
+        { id: "round", label: "Round", image: "shudh-1l-round" },
+        { id: "square", label: "Square", image: "shudh-1l-square" },
+      ],
       tag: "Best Seller",
       mrp: null,
       price: null,
       description:
-        "Our most practical family size, with a carry handle for easy pouring.",
-      packaging: "Food-grade PET bottle with handle",
+        "Our most practical family size for everyday cooking, in a round or square bottle.",
+      packaging: "Food-grade PET bottle with screw cap",
       idealFor: "Families and regular home cooking",
     },
     {
@@ -149,13 +161,13 @@ window.VR_CONFIG = {
       name: "2 Litre Bottle",
       size: "2 Litre",
       category: "family",
-      image: "2l",
+      image: "shudh-2l",
       tag: "Family Pack",
       mrp: null,
       price: null,
       description:
         "A larger bottle for joint families and kitchens that cook with mustard oil every day.",
-      packaging: "Food-grade PET bottle with handle",
+      packaging: "Food-grade PET bottle with carry loop",
       idealFor: "Joint families, seasonal pickle making",
     },
     {
@@ -163,13 +175,13 @@ window.VR_CONFIG = {
       name: "5 Litre Jar",
       size: "5 Litre",
       category: "bulk",
-      image: "5l",
+      image: "shudh-5l",
       tag: "Kitchen Pack",
       mrp: null,
       price: null,
       description:
         "A sturdy jar for large households, dhabas, caterers and small restaurants.",
-      packaging: "Jar with integrated carry handle",
+      packaging: "Jar with carry loop",
       idealFor: "Restaurants, caterers, large households",
     },
     {
@@ -177,7 +189,7 @@ window.VR_CONFIG = {
       name: "Pack of 5 × 1 Litre Bottles",
       size: "1 Litre × 5 Bottles",
       category: "bulk",
-      image: "pack-5x1l",
+      image: "shudh-pack-5x1l",
       tag: "Value Carton",
       mrp: null,
       price: null,

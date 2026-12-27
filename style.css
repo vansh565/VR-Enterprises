@@ -742,16 +742,16 @@ body.nav-open {
   z-index: 2;
 }
 .hero-bottle-5l {
-  left: 0;
-  width: 42%;
+  left: 3%;
+  width: 28%;
 }
 .hero-bottle-2l {
-  left: 37%;
-  width: 19%;
+  left: 28%;
+  width: 24%;
 }
 .hero-bottle-500 {
   left: 55%;
-  width: 14.5%;
+  width: 12.5%;
   z-index: 3;
 }
 
@@ -1047,6 +1047,67 @@ html.js .hero h1 .line + .line > span {
   font-size: 0.9rem;
   color: var(--muted);
   margin-bottom: 14px;
+}
+/* Round / Square bottle design thumbnails */
+.design-picker {
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+  min-width: 0;
+}
+.design-picker legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--emerald);
+}
+.design-options {
+  display: flex;
+  gap: 10px;
+}
+.design-option {
+  position: relative;
+  cursor: pointer;
+}
+.design-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.design-option span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 72px;
+  padding: 6px 4px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--cream);
+  font-size: 0.75rem;
+  color: var(--charcoal);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+.design-option img {
+  width: auto;
+  height: 56px;
+}
+.design-option:hover span {
+  border-color: var(--gold);
+}
+.design-option input:checked + span {
+  border-color: var(--emerald);
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--emerald);
+  font-weight: 600;
+}
+.design-option input:focus-visible + span {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
 }
 .product-price {
   display: flex;
@@ -2593,6 +2654,77 @@ button.cert-card:hover {
   position: sticky;
   top: 32px;
 }
+.pd-media.has-3d {
+  align-content: start;
+  gap: 14px;
+}
+.pd-media.has-3d img {
+  position: static;
+  cursor: pointer;
+}
+.pd-media.is-3d img {
+  display: none;
+}
+.pd-3d-msg {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+.pd-3d-msg:empty {
+  display: none;
+}
+.v3d {
+  order: -1;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+.v3d-canvas {
+  display: block;
+  width: 100%;
+  height: 440px;
+  cursor: grab;
+  touch-action: pan-y; /* sideways drag rotates, up/down still scrolls */
+}
+.v3d-canvas:active {
+  cursor: grabbing;
+}
+.v3d-canvas:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.v3d-hint {
+  margin: 6px 0 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.v3d-bar {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.v3d-bar button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--emerald);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.v3d-bar button:hover {
+  border-color: var(--gold);
+}
+.v3d-bar button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
 .pd-info {
   padding: clamp(24px, 4vw, 44px);
 }
@@ -3041,6 +3173,12 @@ html.js .reveal-head.is-visible .eyebrow::before {
     max-width: 220px;
     position: static;
   }
+  .pd-media.has-3d {
+    padding-bottom: 18px;
+  }
+  .v3d-canvas {
+    height: 340px;
+  }
   .rd-cols {
     grid-template-columns: 1fr;
   }
@@ -3095,7 +3233,7 @@ html.js .reveal-head.is-visible .eyebrow::before {
     gap: 14px;
   }
   .product-media {
-    padding: 10px 10px 0;
+    padding: 30px 10px 0; /* keeps the tag clear of the bottle cap */
   }
   .product-body {
     padding: 14px 14px 16px;
@@ -3105,6 +3243,16 @@ html.js .reveal-head.is-visible .eyebrow::before {
   }
   .product-desc {
     display: none;
+  }
+  .design-options {
+    gap: 8px;
+  }
+  .design-option {
+    flex: 1 1 0;
+    max-width: 72px;
+  }
+  .design-option span {
+    width: 100%;
   }
   .product-size {
     font-size: 0.66rem;
