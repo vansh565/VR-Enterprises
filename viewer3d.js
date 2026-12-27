@@ -299,6 +299,10 @@
         if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
       }
     });
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      if (!dead && opts.onLost) opts.onLost();
+    });
     gl.enable(gl.DEPTH_TEST);
 
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

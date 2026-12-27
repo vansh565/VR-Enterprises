@@ -558,6 +558,9 @@
         $(".pd-price", body).innerHTML = priceHtml(p, true);
         updateWa();
         gallery.refresh();
+        // keep the product card on the page showing the same design
+        const twin = $(`.product-card[data-id="${p.id}"] .design-picker input[value="${p.designId}"]`);
+        if (twin && !twin.checked) twin.click();
       })
     );
     const gallery = initGallery($(".pd-media", body), dlg, () => p);
@@ -684,7 +687,12 @@
       const p = getProduct();
       msg.textContent = "Loading 3D view…";
       try {
-        const next = await window.VR3D.open(stage, p.image || p.id, p.name);
+        const next = await window.VR3D.open(stage, p.image || p.id, p.name, {
+          onLost: () => {
+            // phones can drop 3D graphics when the browser goes to the background
+            if (mine === turn) select("front");
+          },
+        });
         if (mine !== turn) return next.destroy();
         view = next;
         msg.textContent = "";
@@ -718,14 +726,13 @@
     stage.addEventListener("click", (e) => {
       if (has3d && e.target.matches("img") && !zoom.justUsed()) select("3d");
     });
-    dlg.addEventListener(
-      "close",
-      () => {
-        clear3d();
-        zoom.stop();
-      },
-      { once: true }
-    );
+    dlg.addEventListener("close", function tidy() {
+      // a late "close" from the previous popup must not touch this one while it is open
+      if (dlg.open && stage.isConnected) return;
+      dlg.removeEventListener("close", tidy);
+      clear3d();
+      zoom.stop();
+    });
     build();
     return { refresh: build };
   }
@@ -834,15 +841,15 @@
         "@type": "Product",
         name: `VR Cold Pressed Black Mustard Oil — ${p.name}`,
         description: p.description,
-        image: `https://www.vrenterprises.in/assets/img/product-${p.image || p.id}-800.webp`,
+        image: `https://vr-enterprises-eight.vercel.app/assets/img/product-${p.image || p.id}-800.webp`,
         brand: { "@type": "Brand", name: "VR Enterprises" },
-        manufacturer: { "@id": "https://www.vrenterprises.in/#organization" },
+        manufacturer: { "@id": "https://vr-enterprises-eight.vercel.app/#organization" },
         offers: {
           "@type": "Offer",
           priceCurrency: "INR",
           price: String(isNum(p.price) ? p.price : p.mrp),
-          url: "https://www.vrenterprises.in/#products",
-          seller: { "@id": "https://www.vrenterprises.in/#organization" },
+          url: "https://vr-enterprises-eight.vercel.app/#products",
+          seller: { "@id": "https://vr-enterprises-eight.vercel.app/#organization" },
         },
       })),
     };
