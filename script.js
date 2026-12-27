@@ -750,6 +750,8 @@
     let timer = 0;
     let start = null;
     let last = 0;
+    let scrolledAt = "";
+    let mouseAt = "";
 
     const bigSrc = (el) => el.getAttribute("src").replace("-400.webp", "-zoom.webp");
     const at = (e, r) => [Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1)];
@@ -814,6 +816,10 @@
         start = null;
       }
       if (e.pointerType !== "mouse" || !wide()) return;
+      // scrolling sends a "move" without the mouse moving: keep the zoom closed so the details stay visible
+      mouseAt = `${e.clientX},${e.clientY}`;
+      if (mouseAt === scrolledAt) return;
+      scrolledAt = "";
       img = $("img", stage);
       if (!img || !e.target.matches("img, .zoom-lens")) return stop();
       side(e);
@@ -824,6 +830,11 @@
       start = [e.clientX, e.clientY];
       timer = window.setTimeout(() => hold(e), 220);
     });
+    grid.parentElement.addEventListener("scroll", () => {
+      if (!grid.isConnected || held) return;
+      scrolledAt = mouseAt;
+      if (!pane.hidden) stop();
+    }, { passive: true });
     ["pointerup", "pointercancel", "pointerleave"].forEach((t) => stage.addEventListener(t, stop));
     // while zoomed, moving the finger looks around instead of scrolling
     stage.addEventListener("touchmove", (e) => held && e.preventDefault(), { passive: false });

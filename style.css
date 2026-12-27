@@ -2898,6 +2898,32 @@ button.cert-card:hover {
 .dialog-product {
   width: min(1120px, calc(100% - 32px));
 }
+/* Computer screens: the photo stays in place while the details scroll */
+@media (min-width: 821px) and (min-height: 480px) {
+  .dialog-product {
+    --pd-h: min(90vh, 900px);
+    --pd-photo: calc(var(--pd-h) - 156px); /* leaves room for the hint and the 3D button */
+  }
+  .pd-media {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: var(--pd-h);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .pd-thumbs {
+    max-height: min(440px, var(--pd-photo));
+  }
+  .pd-media .pd-stage img,
+  .pd-stage .info-panel {
+    max-width: calc(var(--pd-photo) * 0.8);
+    margin-inline: auto;
+  }
+  .v3d-canvas {
+    height: clamp(170px, calc(var(--pd-h) - 260px), 440px);
+  }
+}
 .pd-info {
   min-width: 0;
   padding: clamp(24px, 4vw, 44px);
