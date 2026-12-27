@@ -634,7 +634,7 @@ window.VR_CONFIG = {
       category: "guide",
       label: "Storage Guide",
       title: "How to Store Mustard Oil and Pickles",
-      image: "assets/img/panel-lineup.webp",
+      image: "assets/img/panel-lineup-shudh.webp",
       summary:
         "Simple storage habits that keep mustard oil and oil-based pickles fresh for longer.",
       time: "2 min read",
