@@ -494,9 +494,16 @@
     const fssai = BUSINESS.fssaiNumber || "";
     body.innerHTML = `
       <div class="pd-grid">
-        <div class="pd-media" data-img-wrap>
-          ${productImg(p, DIALOG_SIZES)}
-          <button class="btn btn-outline btn-sm pd-3d" type="button" id="pd3d" aria-pressed="false">3D View</button>
+        <div class="pd-media">
+          <div class="pd-gallery">
+            <div class="pd-rail">
+              <div class="pd-thumbs" role="group" aria-label="Product pictures"></div>
+              <button type="button" class="pd-more" aria-label="More pictures" hidden><svg viewBox="0 0 12 8" width="14" height="10" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+            </div>
+            <div class="pd-stage" data-img-wrap></div>
+          </div>
+          <p class="zoom-hint"><span class="for-mouse">Move over the bottle to zoom</span><span class="for-touch">Press and hold to zoom</span></p>
+          <button class="btn btn-outline btn-sm pd-3d" type="button" id="pd3d">3D View</button>
           <p class="pd-3d-msg" role="status"></p>
         </div>
         <div class="pd-info">
@@ -528,7 +535,13 @@
             ${fssai ? `<div><dt>FSSAI Lic. No.</dt><dd>${esc(fssai)}</dd></div>` : ""}
             <div><dt>Manufactured by</dt><dd>VR Enterprises, Patoli Bantalab, Jammu, J&amp;K 181206</dd></div>
           </dl>
-          <p class="fine-print">Nutritional information is printed on the product label. For culinary use.</p>
+          ${
+            Array.isArray(PRODUCT_INFO.nutrition) && PRODUCT_INFO.nutrition.length
+              ? `<h3 class="pd-h">Nutritional information (per 100 g)</h3>
+          <dl class="spec-list">${PRODUCT_INFO.nutrition.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`
+              : ""
+          }
+          <p class="fine-print">For culinary use.</p>
         </div>
       </div>`;
 
@@ -542,13 +555,12 @@
     $$(".design-picker input", body).forEach((input) =>
       input.addEventListener("change", () => {
         p = productFromKey(`${p.id}:${input.value}`);
-        swapProductImg($(".pd-media", body), p, DIALOG_SIZES);
         $(".pd-price", body).innerHTML = priceHtml(p, true);
         updateWa();
-        if (viewer.isOpen()) viewer.show();
+        gallery.refresh();
       })
     );
-    const viewer = initViewer3d($(".pd-media", body), dlg, () => p);
+    const gallery = initGallery($(".pd-media", body), dlg, () => p);
     $("#pdWholesale", body).addEventListener("click", () => {
       closeDialog(dlg);
       prefillEnquiry(productKey(p), "Wholesale price", parseInt(qty.value, 10) || 1);
@@ -563,59 +575,253 @@
     openDialog(dlg);
   }
 
-  /** Photo / 3D switch in the product popup. The 3D model loads only when asked for. */
-  function initViewer3d(media, dlg, getProduct) {
+  /* ---- Product popup gallery: photos, 3D view, ingredient, nutrition, FSSAI ---- */
+  const svgPanel = (label, inner) =>
+    `<svg class="info-panel" viewBox="0 0 400 500" role="img" aria-label="${esc(label)}" preserveAspectRatio="xMidYMid meet">
+      <rect width="400" height="500" fill="#fffdf6"/>
+      <path d="M400 0v92C372 84 352 62 346 0z" fill="#c99a35"/><path d="M400 0v58c-20-8-32-24-36-58z" fill="#073d2b"/>
+      ${inner}</svg>`;
+  const PANEL_FOOT = `<path d="M0 462c120-34 250 22 400-22v60H0z" fill="#c99a35"/><path d="M0 474c120-30 250 22 400-16v42H0z" fill="#073d2b"/>`;
+
+  function ingredientPanel() {
+    return svgPanel(
+      "Ingredient: 100% cold pressed black mustard oil",
+      `<text x="200" y="92" text-anchor="middle" class="ip-title">Ingredient</text>
+       <text x="200" y="136" text-anchor="middle" class="ip-gold">Black Mustard Oil</text>
+       <text x="200" y="168" text-anchor="middle" class="ip-text">100% cold pressed</text>
+       <image href="assets/img/label-bowl.webp" x="0" y="215" width="400" height="190" preserveAspectRatio="xMidYMid slice"/>${PANEL_FOOT}`
+    );
+  }
+  function nutritionPanel() {
+    const rows = PRODUCT_INFO.nutrition;
+    const step = Math.min(34, 330 / rows.length);
+    return svgPanel(
+      `Nutritional information per 100 g: ${rows.map((r) => r.join(" ")).join(", ")}`,
+      `<text x="185" y="56" text-anchor="middle" class="ip-title ip-small">Nutritional Information</text>
+       <text x="185" y="80" text-anchor="middle" class="ip-text">per 100 g</text>
+       <rect x="30" y="96" width="340" height="${rows.length * step + 12}" rx="14" fill="#fff" stroke="#c99a35" stroke-width="2"/>
+       ${rows
+         .map(([k, v], i) => {
+           const y = 102 + step * i;
+           return `${i ? `<path d="M42 ${y}h316" stroke="#e6dcc0"/>` : ""}<text x="46" y="${y + step * 0.66}" class="ip-row">${esc(k)}</text><text x="354" y="${y + step * 0.66}" text-anchor="end" class="ip-row ip-bold">${esc(v)}</text>`;
+         })
+         .join("")}${PANEL_FOOT}`
+    );
+  }
+  function fssaiPanel() {
+    const no = BUSINESS.fssaiNumber;
+    return svgPanel(
+      no ? `FSSAI licence number ${no}` : "FSSAI licence number to be updated",
+      `<rect x="50" y="130" width="300" height="190" rx="16" fill="#f8f1de" stroke="#c99a35" stroke-width="2"/>
+       <image href="assets/img/label-fssai.webp" x="90" y="150" width="220" height="104"/>
+       <text x="200" y="292" text-anchor="middle" class="ip-row ip-bold">${no ? `Lic. No. ${esc(no)}` : "Licence number to be updated"}</text>${PANEL_FOOT}`
+    );
+  }
+
+  function initGallery(media, dlg, getProduct) {
+    const stage = $(".pd-stage", media);
+    const thumbs = $(".pd-thumbs", media);
+    const more = $(".pd-more", media);
     const btn = $("#pd3d", media);
     const msg = $(".pd-3d-msg", media);
+    const has3d = !!(window.VR3D && window.VR3D.supported());
+    let slides = [];
+    let current = "front";
     let view = null;
-    let open = false;
-    let turn = 0; // ignores a model that finishes loading after the user moved on
+    let turn = 0; // ignores a 3D model that finishes loading after the user moved on
+    if (!has3d) btn.remove();
 
-    if (!window.VR3D || !window.VR3D.supported()) {
-      btn.remove();
-      return { isOpen: () => false, show() {} };
+    function build() {
+      const p = getProduct();
+      const key = p.image || p.id;
+      const photo = (id, name, image) => ({ id, name, photo: { ...p, image, name: `${p.name}, ${name.toLowerCase()}` }, thumb: `<img src="assets/img/product-${encodeURIComponent(image)}-400.webp" alt="" width="400" height="500" />` });
+      slides = [photo("front", "Front", key)];
+      if (p.backPhoto !== false) slides.push(photo("back", "Back label", `${key}-back`));
+      if (has3d) slides.push({ id: "3d", name: "3D view", thumb: `<span class="thumb-3d">${photo("", "", key).thumb}<b>3D</b></span>` });
+      slides.push({ id: "ingredient", name: "Ingredient", panel: ingredientPanel });
+      if (Array.isArray(PRODUCT_INFO.nutrition) && PRODUCT_INFO.nutrition.length) slides.push({ id: "nutrition", name: "Nutritional information", panel: nutritionPanel });
+      slides.push({ id: "fssai", name: "FSSAI", panel: fssaiPanel });
+      if (!slides.some((s) => s.id === current)) current = "front";
+      thumbs.innerHTML = slides
+        .map((s) => `<button type="button" class="pd-thumb" data-slide="${s.id}" aria-label="${esc(s.name)}">${s.thumb || s.panel()}</button>`)
+        .join("");
+      select(current);
+      requestAnimationFrame(updateMore);
     }
-    media.classList.add("has-3d");
 
-    function clear() {
+    function clear3d() {
       turn++;
       if (view) view.destroy();
       view = null;
+      msg.textContent = "";
     }
-    function setOpen(on) {
-      open = on;
-      media.classList.toggle("is-3d", on);
-      btn.textContent = on ? "Back to photo" : "3D View";
-      btn.setAttribute("aria-pressed", String(on));
-    }
-    async function show() {
-      clear();
+
+    async function select(id) {
+      clear3d();
+      zoom.stop();
+      current = id;
+      const s = slides.find((x) => x.id === id);
+      $$(".pd-thumb", thumbs).forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.slide === id)));
+      const on3d = id === "3d";
+      btn.textContent = on3d ? "Back to photo" : "3D View";
+      media.classList.toggle("is-3d", on3d);
+      media.classList.toggle("is-info", !!s.panel);
+      const t = $('.pd-thumb[aria-pressed="true"]', thumbs);
+      if (t) {
+        const a = t.getBoundingClientRect(), b = thumbs.getBoundingClientRect();
+        if (a.bottom > b.bottom) thumbs.scrollTop += a.bottom - b.bottom + 4;
+        if (a.top < b.top) thumbs.scrollTop -= b.top - a.top + 4;
+        if (a.right > b.right) thumbs.scrollLeft += a.right - b.right + 44;
+        if (a.left < b.left) thumbs.scrollLeft -= b.left - a.left + 4;
+      }
+      stage.classList.remove("img-missing");
+      if (!on3d) {
+        stage.innerHTML = s.photo ? productImg(s.photo, DIALOG_SIZES, 'draggable="false"') : s.panel();
+        return;
+      }
+      stage.innerHTML = "";
       const mine = turn;
       const p = getProduct();
       msg.textContent = "Loading 3D view…";
       try {
-        const next = await window.VR3D.open(media, p.image || p.id, p.name);
+        const next = await window.VR3D.open(stage, p.image || p.id, p.name);
         if (mine !== turn) return next.destroy();
         view = next;
         msg.textContent = "";
-        setOpen(true);
       } catch (_) {
         if (mine !== turn) return;
-        setOpen(false);
+        await select("front");
         msg.textContent = "The 3D view could not be loaded. Please try again.";
       }
     }
-    function hide() {
-      clear();
-      msg.textContent = "";
-      setOpen(false);
+
+    function updateMore() {
+      const across = thumbs.scrollWidth > thumbs.clientWidth + 4;
+      const down = thumbs.scrollHeight > thumbs.clientHeight + 4;
+      more.hidden = !(across || down);
+      const atEnd = down ? thumbs.scrollTop + thumbs.clientHeight >= thumbs.scrollHeight - 4 : thumbs.scrollLeft + thumbs.clientWidth >= thumbs.scrollWidth - 4;
+      more.classList.toggle("is-end", atEnd);
+      more.setAttribute("aria-label", atEnd ? "Back to first pictures" : "More pictures");
     }
-    btn.addEventListener("click", () => (open ? hide() : show()));
-    media.addEventListener("click", (e) => {
-      if (e.target.matches("img")) show();
+    more.addEventListener("click", () => {
+      const end = more.classList.contains("is-end");
+      thumbs.scrollTo({ top: end ? 0 : thumbs.scrollHeight, left: end ? 0 : thumbs.scrollWidth, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     });
-    dlg.addEventListener("close", hide, { once: true });
-    return { isOpen: () => open, show };
+    thumbs.addEventListener("scroll", updateMore, { passive: true });
+    thumbs.addEventListener("click", (e) => {
+      const t = e.target.closest(".pd-thumb");
+      if (t) select(t.dataset.slide);
+    });
+    btn.addEventListener("click", () => select(current === "3d" ? "front" : "3d"));
+
+    const zoom = initZoom(stage, media.parentElement);
+    stage.addEventListener("click", (e) => {
+      if (has3d && e.target.matches("img") && !zoom.justUsed()) select("3d");
+    });
+    dlg.addEventListener(
+      "close",
+      () => {
+        clear3d();
+        zoom.stop();
+      },
+      { once: true }
+    );
+    build();
+    return { refresh: build };
+  }
+
+  /** Photo zoom: a large side view while a mouse is over the bottle, or press and hold on a phone. */
+  function initZoom(stage, grid) {
+    const SCALE = 2.6;
+    const pane = document.createElement("div");
+    pane.className = "zoom-pane";
+    pane.hidden = true;
+    const lens = document.createElement("span");
+    lens.className = "zoom-lens";
+    let img = null;
+    let held = false;
+    let timer = 0;
+    let start = null;
+    let last = 0;
+
+    const bigSrc = (el) => el.getAttribute("src").replace("-400.webp", "-zoom.webp");
+    const at = (e, r) => [Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1)];
+
+    function side(e) {
+      const info = $(".pd-info", grid);
+      const r = img.getBoundingClientRect();
+      if (pane.hidden) {
+        const g = grid.getBoundingClientRect();
+        const n = info.getBoundingClientRect();
+        const top = Math.max(stage.getBoundingClientRect().top - g.top, 0);
+        pane.style.cssText = `left:${n.left - g.left}px;top:${top}px;width:${n.width}px;height:${Math.min(r.height * 1.15, 560)}px;background-image:url("${bigSrc(img)}");background-size:${r.width * SCALE}px ${r.height * SCALE}px`;
+        grid.append(pane);
+        stage.append(lens);
+        pane.hidden = false;
+      }
+      const w = Math.min(pane.clientWidth / SCALE, r.width);
+      const h = Math.min(pane.clientHeight / SCALE, r.height);
+      const s = stage.getBoundingClientRect();
+      const x = Math.min(Math.max(e.clientX - r.left - w / 2, 0), r.width - w);
+      const y = Math.min(Math.max(e.clientY - r.top - h / 2, 0), r.height - h);
+      lens.style.cssText = `width:${w}px;height:${h}px;transform:translate(${r.left - s.left + x}px,${r.top - s.top + y}px)`;
+      // centre the picture if it is narrower than the pane
+      const spare = Math.max(pane.clientWidth - r.width * SCALE, 0) / 2;
+      pane.style.backgroundPosition = `${spare - x * SCALE}px ${-y * SCALE}px`;
+    }
+
+    function inPlace(e) {
+      const [x, y] = at(e, stage.getBoundingClientRect());
+      img.style.transformOrigin = `${x * 100}% ${y * 100}%`;
+    }
+    function hold(e) {
+      held = true;
+      const el = img;
+      const big = new Image();
+      big.onload = () => {
+        if (held && img === el) {
+          el.removeAttribute("srcset");
+          el.src = big.src;
+        }
+      };
+      big.src = bigSrc(el);
+      stage.classList.add("is-zoomed");
+      inPlace(e);
+    }
+    function stop() {
+      window.clearTimeout(timer);
+      if (held) last = Date.now();
+      held = false;
+      start = null;
+      pane.hidden = true;
+      pane.remove();
+      lens.remove();
+      stage.classList.remove("is-zoomed");
+    }
+
+    const wide = () => window.matchMedia("(min-width: 821px)").matches;
+    stage.addEventListener("pointermove", (e) => {
+      if (held) return inPlace(e);
+      if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) {
+        window.clearTimeout(timer);
+        start = null;
+      }
+      if (e.pointerType !== "mouse" || !wide()) return;
+      img = $("img", stage);
+      if (!img || !e.target.matches("img, .zoom-lens")) return stop();
+      side(e);
+    });
+    stage.addEventListener("pointerdown", (e) => {
+      img = $("img", stage);
+      if (!img || (e.pointerType === "mouse" && wide())) return;
+      start = [e.clientX, e.clientY];
+      timer = window.setTimeout(() => hold(e), 220);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((t) => stage.addEventListener(t, stop));
+    // while zoomed, moving the finger looks around instead of scrolling
+    stage.addEventListener("touchmove", (e) => held && e.preventDefault(), { passive: false });
+    stage.addEventListener("contextmenu", (e) => (held || start) && e.preventDefault());
+    return { stop, justUsed: () => held || Date.now() - last < 400 };
   }
 
   /** Inject Product structured data only for products with a real configured price. */

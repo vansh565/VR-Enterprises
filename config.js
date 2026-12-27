@@ -190,6 +190,7 @@ window.VR_CONFIG = {
       size: "1 Litre × 5 Bottles",
       category: "bulk",
       image: "shudh-pack-5x1l",
+      backPhoto: false, // no back picture for the carton
       tag: "Value Carton",
       mrp: null,
       price: null,
@@ -204,6 +205,19 @@ window.VR_CONFIG = {
   productInfo: {
     ingredients: "Cold pressed black mustard oil (100%)",
     allergens: "Contains mustard.",
+    // Values printed on the sticker, per 100 g
+    nutrition: [
+      ["Energy", "884 kcal"],
+      ["Total Fat", "100 g"],
+      ["Saturated Fat", "8 g"],
+      ["Monounsaturated Fat", "60 g"],
+      ["Polyunsaturated Fat", "21 g"],
+      ["Trans Fat", "0 g"],
+      ["Cholesterol", "0 mg"],
+      ["Protein", "0 g"],
+      ["Carbohydrate", "0 g"],
+      ["Sodium", "0 mg"],
+    ],
     additives: "No added preservatives, colours or flavours",
     shelfLife: "", // e.g. "9 months from manufacturing" — empty = "As printed on the label"
     storage:

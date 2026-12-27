@@ -18,36 +18,59 @@
       vView = p;
       gl_Position = uProj * vec4(p, 1.0);
     }`;
-  // uMode 0: bottle (photo projected on each face), 1: plain texture, 2: solid colour
+  // uMode 0: oil bottle, 1: carton, 2: solid colour, 3: paper label, 4: floor shadow
   const FS = `
     precision highp float;
     varying vec3 vPos, vNor, vView; varying vec2 vUv;
     uniform sampler2D uTex; uniform int uMode; uniform float uSquare, uHalf; uniform vec3 uColor;
     vec3 face(float x) { return texture2D(uTex, vec2(0.5 + 0.5 * x / uHalf, 0.5 - vPos.y)).rgb; }
-    float unroll(float a, float r) { // keeps detail at the sides of round bottles
-      float s = abs(a);
-      return sign(a) * r * (s < 0.873 ? sin(s) : 0.766 + (s - 0.873) * 0.335);
-    }
+    float strip(float x, float at, float w) { return smoothstep(w, w * 0.45, abs(x - at)); }
     void main() {
+      if (uMode == 4) {
+        float d = length(vUv - 0.5) * 2.0;
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 0.34 * pow(max(1.0 - d, 0.0), 1.6));
+        return;
+      }
+      vec3 n = normalize(vNor), v = normalize(-vView);
+      vec3 r = reflect(-v, n);
+      float facing = max(dot(n, v), 0.0);
+      float diff = max(dot(n, normalize(vec3(-0.35, 0.5, 0.85))), 0.0);
+      // two tall studio lights, one each side
+      float soft = strip(r.x, -0.62, 0.17) * 0.8 + strip(r.x, 0.72, 0.1) * 0.45;
+      soft *= smoothstep(0.75, 0.35, abs(r.y));
       vec3 c;
       if (uMode == 0) {
-        float r = max(length(vPos.xz), 1e-4);
-        vec2 d = vPos.xz / r;
-        if (uSquare > 0.5) {
-          vec4 w = smoothstep(-0.05, 0.05, vec4(d.y, d.x, -d.y, -d.x) - 0.7071);
-          c = (face(vPos.x) * w.x + face(-vPos.z) * w.y + face(-vPos.x) * w.z + face(vPos.z) * w.w) / max(dot(w, vec4(1.0)), 1e-3);
-        } else {
-          float a = asin(clamp(d.x, -1.0, 1.0));
-          float x = unroll(a, r);
-          c = mix(face(-x), face(x), smoothstep(-0.12, 0.12, d.y));
+        float rad = max(length(vPos.xz), 1e-4);
+        vec2 d = vPos.xz / rad;
+        vec3 sum = vec3(0.0); float total = 0.0;
+        // the moulded pattern repeats round the bottle: 4 faces if square, 6 panels if round
+        float count = uSquare > 0.5 ? 4.0 : 6.0;
+        float edge = cos(3.14159265 / count);
+        for (int k = 0; k < 6; k++) {
+          if (float(k) >= count) break;
+          float a = 6.2831853 * float(k) / count;
+          vec2 f = vec2(sin(a), cos(a));
+          float w = smoothstep(-0.035, 0.035, dot(d, f) - edge);
+          sum += w * face(vPos.x * f.y - vPos.z * f.x);
+          total += w;
         }
-      } else if (uMode == 1) c = texture2D(uTex, vUv).rgb;
-      else c = uColor;
-      vec3 n = normalize(vNor), v = normalize(-vView);
-      float diff = max(dot(n, normalize(vec3(-0.35, 0.5, 0.85))), 0.0);
-      float gloss = uMode == 1 ? 0.04 : 0.28;
-      float spec = pow(max(dot(n, normalize(normalize(vec3(-0.6, 0.45, 0.7)) + v)), 0.0), 48.0);
-      gl_FragColor = vec4(c * (0.72 + 0.36 * diff) + spec * gloss, 1.0);
+        c = sum / max(total, 1e-3);
+        // oil looks deeper towards the edges and glows where light passes through
+        c *= mix(0.42, 1.08, smoothstep(0.0, 0.75, facing));
+        c += c * vec3(0.5, 0.26, 0.05) * pow(facing, 4.0) * 0.5;
+        float rim = pow(1.0 - facing, 3.0);
+        c += soft * 0.42 + rim * vec3(0.3, 0.27, 0.22);
+      } else if (uMode == 3) {
+        c = texture2D(uTex, vUv).rgb;
+        c *= 0.66 + 0.4 * diff;
+        c *= mix(0.72, 1.0, smoothstep(0.0, 0.5, facing));
+        c += soft * 0.07;
+      } else if (uMode == 1) {
+        c = texture2D(uTex, vUv).rgb * (0.72 + 0.36 * diff);
+      } else {
+        c = uColor * (0.72 + 0.36 * diff) + soft * 0.25;
+      }
+      gl_FragColor = vec4(c, 1.0);
     }`;
 
   const loading = {};
@@ -119,6 +142,44 @@
     });
   }
 
+  /** The sticker: a thin sleeve just outside the bottle, wrapped once around. */
+  function labelMesh(m) {
+    const l = m.label, SEG = 144, E = m.square ? 6 : 2;
+    const at = (i, j) => {
+      const a = (j / SEG) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
+      const r = l.r / Math.pow(Math.pow(Math.abs(s), E) + Math.pow(Math.abs(c), E), 1 / E);
+      return [r * s, l.top + (l.bottom - l.top) * i, r * c];
+    };
+    const mesh = grid(1, SEG, at);
+    const run = [0];
+    for (let j = 1; j <= SEG; j++) {
+      const p = at(0, j - 1), q = at(0, j);
+      run.push(run[j - 1] + Math.hypot(q[0] - p[0], q[2] - p[2]));
+    }
+    mesh.uv = [];
+    for (let i = 0; i <= 1; i++) for (let j = 0; j <= SEG; j++) mesh.uv.push(run[j] / run[SEG] + l.front, i);
+    return mesh;
+  }
+
+  /** Sticker artwork with this bottle's own net quantity printed on it. */
+  async function labelImage(m) {
+    const art = await loadModel(m.square ? "label-square" : "label-round");
+    const [base, patch] = await Promise.all([loadImage(art.img), m.label.patch ? loadImage(m.label.patch) : null]);
+    const c = document.createElement("canvas");
+    c.width = 2048;
+    c.height = 1024;
+    const g = c.getContext("2d");
+    g.drawImage(base, 0, 0, 2048, 1024);
+    if (patch) g.drawImage(patch, art.qty[0] * 2048, art.qty[1] * 1024, art.qty[2] * 2048, art.qty[3] * 1024);
+    return c;
+  }
+
+  const shadow = (x, z, w, d) => ({
+    mesh: quad([x - w, -0.502, z - d], [x + w, -0.502, z - d], [x + w, -0.502, z + d], [x - w, -0.502, z + d], [0, 1, 0]),
+    mode: 4,
+    offs: [[0, 0, 0]],
+  });
+
   function loopMesh(l) {
     const A = 80, B = 12;
     return grid(A, B, (i, j) => {
@@ -134,23 +195,32 @@
   }
 
   /** Turns a model into a list of parts to draw, plus its size. */
-  async function buildScene(m) {
+  async function buildScene(m, opts) {
     if (m.kind === "bottle") {
-      const parts = [{ mesh: bottleMesh(m), mode: 0, img: await loadImage(m.tex), square: m.square, half: m.half, offs: [[0, 0, 0]] }];
+      const [tex, sticker] = await Promise.all([loadImage(m.tex), labelImage(m)]);
+      const rad = Math.max(...m.profile);
+      const parts = [
+        { mesh: bottleMesh(m), mode: 0, img: tex, square: m.square, half: m.half, offs: [[0, 0, 0]] },
+        { mesh: labelMesh(m), mode: 3, img: sticker, big: true, offs: [[0, 0, 0]] },
+      ];
+      if (opts.shadow !== false) parts.push(shadow(0, 0, rad * 1.7, rad * 1.5));
       let w = Math.max(...m.profile) * (m.square ? 1.25 : 1);
       if (m.loop) {
         parts.push({ mesh: loopMesh(m.loop), mode: 2, color: [0.96, 0.77, 0.03], offs: [[0, 0, 0]] });
         w = Math.max(w, Math.abs(m.loop.x) + m.loop.rx);
       }
-      return { parts, w, h: 0.5, centre: [0, 0, 0] };
+      return { parts, w, h: 0.5, centre: [0, 0, 0], back: m.square ? Math.PI : -2.73, focus: (m.label.top + m.label.bottom) / 2 };
     }
     const b = await loadModel(m.bottle);
-    const [bt, front, side] = await Promise.all([b.tex, m.front, m.side].map(loadImage));
+    const [bt, front, side, sticker] = await Promise.all([loadImage(b.tex), loadImage(m.front), loadImage(m.side), labelImage(b)]);
     const X = -1, R = 0.13, Y = -0.5, H = 0.565, F = -0.19, B = -0.55;
+    const row = [0, 1, 2, 3, 4].map((i) => [-0.29 + i * 0.29, 0, 0]);
     const kraft = [0.77, 0.6, 0.42];
     return {
       parts: [
-        { mesh: bottleMesh(b), mode: 0, img: bt, square: false, half: b.half, offs: [0, 1, 2, 3, 4].map((i) => [-0.29 + i * 0.29, 0, 0]) },
+        { mesh: bottleMesh(b), mode: 0, img: bt, square: false, half: b.half, offs: row },
+        { mesh: labelMesh(b), mode: 3, img: sticker, big: true, offs: row },
+        shadow(0, -0.15, 1.25, 0.6),
         { mesh: quad([X, H, F], [R, H, F], [R, Y, F], [X, Y, F], [0, 0, 1]), mode: 1, img: front, offs: [[0, 0, 0]] },
         { mesh: quad([X, H, B], [X, H, F], [X, Y, F], [X, Y, B], [-1, 0, 0]), mode: 1, img: side, offs: [[0, 0, 0]] },
         { mesh: quad([R, H, F], [R, H, B], [R, Y, B], [R, Y, F], [1, 0, 0]), mode: 1, img: side, offs: [[0, 0, 0]] },
@@ -177,8 +247,8 @@
     }
   }
 
-  async function open(box, key, label) {
-    const scene = await buildScene(await loadModel(key));
+  async function open(box, key, label, opts = {}) {
+    const scene = await buildScene(await loadModel(key), opts);
     const canvas = document.createElement("canvas");
     canvas.className = "v3d-canvas";
     canvas.tabIndex = 0;
@@ -216,23 +286,23 @@
       if (p.img) {
         // power-of-two copy so WebGL 1 can use mipmaps
         const c = document.createElement("canvas");
-        c.width = 1024;
+        c.width = p.big ? 2048 : 1024;
         c.height = 1024;
-        c.getContext("2d").drawImage(p.img, 0, 0, 1024, 1024);
+        c.getContext("2d").drawImage(p.img, 0, 0, c.width, c.height);
         p.tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, p.tex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
         gl.generateMipmap(gl.TEXTURE_2D);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, p.big ? gl.REPEAT : gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
       }
     });
     gl.enable(gl.DEPTH_TEST);
 
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let yaw = scene.yaw || (still ? -0.35 : 0), pitch = 0.1, zoom = 1, spin = !still, frame = 0, last = 0, dead = false;
+    let yaw = opts.yaw != null ? opts.yaw : scene.yaw || (still ? -0.35 : 0), pitch = opts.pitch != null ? opts.pitch : 0.1, zoom = 1, spin = !still && !opts.still, goal = null, frame = 0, last = 0, dead = false;
 
     function draw(now) {
       frame = 0;
@@ -240,6 +310,12 @@
       const dt = last ? Math.min(now - last, 60) : 0;
       last = now;
       if (spin && !pointers.size) yaw += dt * 0.0006;
+      if (goal != null) {
+        // glide to the front or back
+        const left = goal - yaw;
+        yaw = still || Math.abs(left) < 0.005 ? goal : yaw + left * Math.min(1, dt * 0.008);
+        if (yaw === goal) goal = null;
+      }
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
       if (w && h) {
@@ -254,7 +330,9 @@
         gl.uniformMatrix4fv(u.uProj, false, [f / as, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0]);
         const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
         gl.uniformMatrix3fv(u.uRot, false, [cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy]);
-        gl.uniform3fv(u.uCentre, scene.centre);
+        // when zoomed in, move towards the label so it can be read
+        const near01 = Math.min((zoom - 1) / 1.2, 1);
+        gl.uniform3fv(u.uCentre, [scene.centre[0], scene.centre[1] + near01 * ((scene.focus || 0) - 0), scene.centre[2]]);
         gl.uniform1f(u.uDist, dist);
         scene.parts.forEach((p) => {
           p.bufs.forEach(({ b, size, loc }) => {
@@ -275,19 +353,20 @@
           });
         });
       }
-      if (spin) request();
+      if (spin || goal != null) request();
     }
     const request = () => {
       if (!frame && !dead) frame = requestAnimationFrame(draw);
     };
 
     const turn = (dx, dy) => {
+      goal = null;
       yaw += dx;
       pitch = Math.max(-0.35, Math.min(0.9, pitch + dy));
       request();
     };
     const zoomBy = (k) => {
-      zoom = Math.max(1, Math.min(3, zoom * k));
+      zoom = Math.max(1, Math.min(4, zoom * k));
       request();
     };
 
@@ -341,6 +420,14 @@
     button("−", "Zoom out", () => zoomBy(1 / 1.25));
     const spinBtn = button("", "", () => setSpin(!spin));
     button("+", "Zoom in", () => zoomBy(1.25));
+    const face = (to) => () => {
+      setSpin(false);
+      const full = Math.PI * 2;
+      goal = to + Math.round((yaw - to) / full) * full;
+      request();
+    };
+    button("Front", "Show the front", face(0));
+    button("Back", "Show the back", face(scene.back || Math.PI));
     function setSpin(on) {
       spin = on;
       last = 0;
